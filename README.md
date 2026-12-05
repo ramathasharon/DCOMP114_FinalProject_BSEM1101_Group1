@@ -1,121 +1,134 @@
-# Digital Permit & License Management System
+# Permit Database: PostgreSQL backend for the Digital Permit & License Management System
 
-PROG211 Object-Oriented Programming 1 group project (Limkokwing University of
-Creative Technology, Sierra Leone). A Python OOP application with a **PyQt6**
-interface and a **PostgreSQL** database. Citizens register once, apply for
-business licences, building permits and general permits, and licensing offices
-review, approve, reject and renew them. Approved permits that pass their expiry
-date are marked **Expired** automatically. Every database rule has its own unique
-name, so a rejected entry shows a plain-English message in the app, and the
-Permits page can **export the filtered list to CSV**.
+PROG211 OOP 1 group project, Database Systems final project (Limkokwing University
+of Creative Technology, Sierra Leone). This repository holds the **complete
+PostgreSQL backend** used by our Python/PyQt6 application. The application and
+the database share the same project: citizens register, apply for permits, and
+licensing offices review, approve, reject and renew them.
 
-![Dashboard](screenshots/01_dashboard.png)
+![Physical model](docs/physical_model_compact.png)
 
-![Permits page](screenshots/02_permits_page.png)
+## What is in this repository
 
-## What the app can do
-- **Dashboard** with live totals, a status chart and the permits that need attention.
-- **Permits**: search, filter by status and type, click any column header to sort,
-  approve / reject / renew, and **Export CSV** of whatever the table shows.
-- **Applicants**: register, edit and delete people (sortable, searchable).
-- **Activity**: the audit trail of every status change, newest first. When connected
-  to PostgreSQL these rows are written by a database trigger, not by Python.
-- **Shortcuts**: `Ctrl+N` new application, `Ctrl+F` search, `F5` reload from the
-  database, `Ctrl+1` to `Ctrl+4` switch page.
-- **Plain-English errors**: a refused entry (bad phone number, duplicate ID, ...) is
-  explained in a sentence instead of showing database text.
-
-![Activity page](screenshots/09_activity_page.png)
-
-## Digital Public Goods (DPG) alignment
-
-| DPG standard | How this project meets it |
+| Folder / file | Contents |
 |---|---|
-| Open source | All code is in this repository under the MIT licence (`LICENSE`). |
-| Privacy and data minimisation | Only a name, phone number and district are stored. There is no column for a national ID number, address or photo (`db/sql/01_tables.sql`). Phone numbers and names are validated before saving. |
-| Do no harm | Status changes follow a fixed set of allowed paths (`TRANSITIONS`), so a rejected permit cannot be quietly approved. An office can only act on the permit types it is responsible for. Deleting needs confirmation, and an applicant who still has permits cannot be deleted. |
-| Relevance to the SDGs | SDG 16 (transparent, accountable institutions) and SDG 8 (decent work: easier business registration). |
-| Platform independence and reuse | Standard Python and PostgreSQL only. Districts, fees and permit types are data in the code and database, so another country can change them. |
-| Documentation | This README, docstrings in every module, the SQL scripts in `db/`, `tests.py` and the group reports. |
+| `docs/physical_model.png` (and `.svg`, `.dot`) | Physical model (ER diagram) with keys, types and relationships |
+| `docs/data_dictionary.md` | Every table, column, type, key and rule (generated from the live database) |
+| `docs/normalization.md` | How the tables were normalized to 3NF |
+| `docs/presentation_guide.md` | Demo order and talking points for the presentation |
+| `sql/00_create_database.sql` | Creates the `permits_db` database (run once, by hand) |
+| `sql/01_tables.sql` | 7 tables; every primary key column has a name used in no other table; every key and rule has its own unique constraint name (`pk_`, `fk_`, `uq_`, `ck_`) |
+| `sql/02_reference_data.sql` | Districts, permit types, offices (data the app needs) |
+| `sql/03_indexes.sql` | 7 indexes, including a partial index |
+| `sql/04_functions_procedures.sql` | 5 functions and 2 stored procedures |
+| `sql/05_triggers.sql` | 5 triggers |
+| `sql/06_views.sql` | 8 views |
+| `sql/09_supabase_rls.sql` | Supabase only: locks the tables away from Supabase's public web API (Row Level Security) |
+| `docs/supabase_setup.md` | Step by step: run the backend locally, then on Supabase |
+| `sql/08_security.sql` | 2 roles (`permit_clerk`, `permit_auditor`) with least-privilege permissions (run by an administrator) |
+| `sql/07_sample_data.sql` | 12 applicants and 20 permits (fictional) |
+| `queries/` | CRUD queries, 15 analysis queries, transaction demo, trigger demo, `11_constraint_names.sql` (proves every key is named and unique), `12_data_dictionary.sql` |
+| `tests/` | 64 automated tests (`run_tests.sql`), index demo, saved results |
+| `screenshots/` | Backend and application screenshots |
+| `python_integration/database.py` | The psycopg2 file that connects the PyQt6 app to this database |
 
 ## Requirements
-- Python 3.10 or newer
-- PostgreSQL 14 or newer
-- `pip install -r requirements.txt`
+- PostgreSQL **14 or newer** (stored procedures with OUT parameters need 14)
+- `psql` command-line tool (or pgAdmin's Query Tool)
 
-## Setup
+## Setup (5 minutes)
 ```bash
-createdb permits_db                 # or: psql -U postgres -c "CREATE DATABASE permits_db"
+# 1. create the database (connected to the default database)
+psql -U postgres -f sql/00_create_database.sql
 
-# Linux / macOS
-export PGUSER=postgres PGPASSWORD=your_password
-# Windows (PowerShell)
-$env:PGUSER="postgres"; $env:PGPASSWORD="your_password"
+# 2. build everything inside it, in this order
+psql -U postgres -d permits_db -f sql/01_tables.sql
+psql -U postgres -d permits_db -f sql/02_reference_data.sql
+psql -U postgres -d permits_db -f sql/03_indexes.sql
+psql -U postgres -d permits_db -f sql/04_functions_procedures.sql
+psql -U postgres -d permits_db -f sql/05_triggers.sql
+psql -U postgres -d permits_db -f sql/06_views.sql
 
-python main.py                      # tables, functions, triggers and views are created automatically (db/sql)
+# 3. load the demo data
+psql -U postgres -d permits_db -f sql/07_sample_data.sql
+
+# 3b. create the roles and permissions (needs a superuser such as postgres)
+psql -U postgres -d permits_db -f sql/08_security.sql
+
+# 4. check that everything works (changes nothing; ends with ROLLBACK)
+psql -U postgres -d permits_db -f tests/run_tests.sql
 ```
-Optional variables: `PGHOST`, `PGPORT`, `PGDATABASE`, `PGSSLMODE`.
-To use a hosted database such as **Supabase**, see `db/docs/supabase_setup.md` and `run_with_supabase.ps1`. Passwords are never stored in the code.
-If the database is unreachable the app offers **offline mode** (memory only) for demos.
+Every script can be run again safely (`IF NOT EXISTS`, `CREATE OR REPLACE`,
+`ON CONFLICT DO NOTHING`). The Python application runs scripts 01 to 06 itself
+every time it starts, so a new machine only needs step 1 and `python main.py`.
 
-Optional demo data (fictional people): `psql -U postgres -d permits_db -f db/sql/07_sample_data.sql`
+## Main features
 
-## Example usage
+**Tables (7):** `districts`, `permit_types`, `offices`, `office_permit_types`
+(many-to-many link), `applicants`, `permits`, `permit_history`. All are in 3NF.
 
-| Step | Input | Output |
-|---|---|---|
-| 1. Applicants tab | Name `Ibrahim Conteh`, phone `+232 79 456789`, district `Kono`, press **Register new applicant** | Row `APP-004` appears; status bar: *Registered Ibrahim Conteh as APP-004.* |
-| 2. Permits tab | Applicant `APP-003`, type `Business License`, business name `Bangura Pharmacy`, press **Submit application** | Message: *Your permit reference is: PRM-006. Fee to pay: Le 500.* |
-| 3. Choose office `Business Licensing Unit`, select `PRM-006`, press **Start review** | | Status becomes *Under Review* |
-| 4. Press **Approve** | | Status *Approved*, expiry date set one year ahead |
-| 5. Select an *Expired* permit, press **Renew** | | Status *Approved*, new expiry date |
-| 6. Wrong office (e.g. Building Control Unit on a business permit) | | Warning: *Building Control Unit does not handle Business Licenses.* |
-| 7. Phone `123` | | Warning: *Phone number must have 8 to 12 digits.* |
-| 8. **History** | | Time-stamped list of every change, read from the `permit_history` table (written by a database trigger) |
+**Constraints:** primary keys; foreign keys (`ON DELETE RESTRICT` stops deleting an
+applicant who still has permits); CHECK constraints for ID format, phone pattern,
+name and details length, the five valid statuses, and date logic (expiry cannot be
+before issue; an approved permit must have an expiry date).
 
-More screenshots are in the `screenshots/` folder.
+**Views (8):** `v_permit_details`, `v_status_summary`, `v_expiring_soon`,
+`v_office_workload`, `v_revenue_by_type`, `v_district_report`,
+`v_applicant_summary` (one line per applicant) and `v_monthly_applications` (trend by month).
 
-## Project structure
-| File | Purpose |
+**Security:** two roles with least privilege. `permit_clerk` can read everything and
+write applicants and permits, but cannot touch the audit trail or the reference data.
+`permit_auditor` can only read the views and the audit trail. The history trigger is
+`SECURITY DEFINER`, so it still logs a clerk's changes while clerks cannot forge them.
+
+**Indexes (7):** on status, applicant, permit kind, district, a duplicate-check index on
+`(applicant_ref, kind_ref, lower(details))`, a history index, and a **partial index**
+that covers only approved permits. With 40,000 test rows the expiry query ran in
+about 0.3 ms with the index and 5.3 ms without it (`tests/index_explain.txt`).
+
+**Functions and procedures:**
+`fn_next_id`, `fn_permit_fee`, `fn_office_handles`, `fn_days_to_expiry`,
+`fn_expire_overdue_permits`, `sp_register_applicant_and_permit` (two inserts in
+one transaction), `sp_decide_permit` (review, approve, reject or renew).
+
+**Triggers (5):**
+1. only allowed status changes (Submitted to Under Review, and so on);
+2. issue and expiry dates set automatically on approval;
+3. an office can only handle the permit types it is responsible for;
+4. no duplicate live applications;
+5. every creation and change is written to `permit_history` (audit trail).
+
+**Transactions:** `queries/10_transactions_demo.sql` shows `BEGIN`, `COMMIT`,
+`ROLLBACK`, `SAVEPOINT`, and an all-or-nothing stored procedure.
+
+## How the database supports the OOP 1 application
+| Application feature | Database support |
 |---|---|
-| `models.py` | All domain classes and the in-memory registry |
-| `database.py` | psycopg2 layer: the only file that contains database calls |
-| `db/` | The complete PostgreSQL backend: `sql/` (tables, indexes, functions, triggers, views, sample data), `queries/`, `tests/`, `docs/` (physical model). See `db/README.md` |
-| `gui.py` | PyQt6 `MainWindow` and the pages: Dashboard, Permits, Applicants, Activity |
-| `main.py` | Entry point (connects, loads data, offline fallback) |
-| `tests.py` | 31 unit tests (`python -m unittest tests -v`) |
+| Register / edit / delete applicants | `applicants` table, constraints, `ON DELETE RESTRICT` |
+| Submit, review, approve, reject, renew permits | `permits` table; triggers enforce the workflow even if another program is used |
+| Reload data after restart | `SELECT` queries in `database.py`; the right Python subclass is rebuilt from the `kind_ref` column |
+| Offices that handle each permit type | `offices` + `office_permit_types` (read by `fetch_offices`) |
+| Expired permits | `fn_expire_overdue_permits()` called when the app starts or refreshes |
+| History button | rows in `permit_history`, written by trigger 5, read by `fetch_history` |
+| Clear error messages | trigger and constraint messages are shown in the GUI warning box |
 
-## OOP concepts and where to find them
-| Concept | Location |
-|---|---|
-| Abstract base classes + abstract methods | `Record` (`describe`, `to_dict`), `Permit` (`required_documents`) |
-| Encapsulation (private `_attrs`, `@property`, validating setters) | `Applicant`, `Permit`, `LicensingOffice` |
-| Single inheritance, `super()`, overriding | `Record` to `Permit` to `BusinessPermit` (`describe` calls `super()`) |
-| Multiple inheritance (mixin) | `Permit(Record, Auditable)` |
-| Hierarchical inheritance | `GeneralPermit`, `BusinessPermit`, `BuildingPermit` all extend `Permit`; `Applicant`, `Permit`, `LicensingOffice` all extend `Record` |
-| Polymorphism | `required_documents()`, `describe()`, `fee()` differ per permit class; the GUI shows each class's own fee and documents |
-| Instance / class / static methods | `approve`, `renew`, `change_status`; `create`, `from_row`, `next_id`, `sync_counter`; `Applicant.is_valid_phone`, `is_valid_name` |
-| Custom exceptions | `PermitError` with `ValidationError`, `InvalidTransitionError`, `RuleViolationError`, `NotFoundError` (each is also a built-in `ValueError` or `KeyError`, so older code still works) |
-| Special (dunder) methods | `Record.__repr__`, `__eq__`, `__hash__`, `__lt__`; `PermitRegistry.__len__`, `__iter__`, `__contains__` |
-| Separation of concerns | `PermitRegistry.search()` and `recent_activity()` hold the logic; the GUI only displays the result |
-| Data structures | dicts `{id: object}` in `PermitRegistry`; `TRANSITIONS` and `PERMIT_CLASSES` dicts; tuples for `STATUSES`, `DISTRICTS`, `LicensingOffice.handles`, `Auditable.history` |
+## Testing results
+`tests/testing_results.txt`: **64 tests, 64 passed, 0 failed** (constraints,
+triggers, functions, procedures, views, indexes, key names, security). Run
+`sql/08_security.sql` first, otherwise the security tests have no roles to test. The test file runs inside one
+transaction and rolls back, so it never changes your data. We also checked that
+the tests really detect problems: switching off a trigger made the related tests fail.
 
-## Testing
-`python -m unittest tests -v` runs the model tests. If the `PG*` environment
-variables are set, it also runs a full create / read / update / delete cycle
-against PostgreSQL, including a check that the database triggers refuse an illegal
-status change. Database-level tests (64) are in `db/tests/run_tests.sql`.
-
-## Known limitations
-- No login screen: any user of the program can use every button. The database already has least-privilege roles (`db/sql/08_security.sql`); connecting the app with a clerk or auditor login is future work.
+## Privacy and Digital Public Goods
+The schema stores only a name, phone number and district. There is no column for a
+national ID number, address or photo. All code is open source (MIT licence).
 
 ## Team
-| Name | Student ID | Role |
+| Name | Student ID |
 |---|---|---|
 | Sharon M. Koroma | 905006201 | 
 | Marian Nyandebo | 905005859 | 
 | Joseph Kambay | 905005951 | 
 | Gleekan David Williams | 905005907 | 
-| Marian Kargbo | 905005052 | 
+| Marian Kargbo | 905005052 |
 
-Lecturer: Amandus Benjamin Coker (add as a repository collaborator).
