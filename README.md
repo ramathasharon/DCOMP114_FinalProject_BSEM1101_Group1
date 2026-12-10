@@ -130,5 +130,5 @@ national ID number, address or photo. All code is open source (MIT licence).
 | Marian Nyandebo | 905005859 | 
 | Joseph Kambay | 905005951 | 
 | Gleekan David Williams | 905005907 | 
-| Marian Kargbo | 905005052 |
+| Marian  Kargbo | 905005052 |
 
